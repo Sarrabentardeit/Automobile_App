@@ -1,6 +1,7 @@
 import type { OrdreReparation } from '@/types'
+import { BRAND_COMPANY } from '@/config/branding'
 
-export const GARAGE_NAME_ORDRE = 'EL MECANO GARAGE'
+export const GARAGE_NAME_ORDRE = BRAND_COMPANY
 
 /** Libellés alignés sur la feuille Excel « Ordre de réparation » */
 export const ORDRE_EXCEL_TITRE_EN = 'R E P A I R W O R K O R D E R'

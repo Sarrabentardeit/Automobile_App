@@ -11,6 +11,7 @@ import Input from '@/components/ui/Input'
 import { formatDate } from '@/lib/utils'
 import { ClipboardList, Plus, User, Car, ChevronRight, FileText, Printer, Download } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { BRAND_COMPANY } from '@/config/branding'
 
 function formatMontant(n: number): string {
   return n.toLocaleString('fr-FR', { minimumFractionDigits: 0, maximumFractionDigits: 0 }) + ' TND'
@@ -197,7 +198,7 @@ export default function DemandeDevisPage() {
             <div class="doc">
               <div class="head">
                 <div>
-                  <div class="company">EL MECANO GARAGE</div>
+                  <div class="company">${escapeHtml(BRAND_COMPANY)}</div>
                   <div class="line">Devis atelier mecanique</div>
                 </div>
                 <div style="text-align:right">

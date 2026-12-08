@@ -24,8 +24,6 @@ import { ToastProvider } from '@/contexts/ToastContext'
 import { NotificationsProvider } from '@/contexts/NotificationsContext'
 import AppLayout from '@/components/layout/AppLayout'
 import LoginPage from '@/pages/LoginPage'
-import PresentationPage from '@/pages/PresentationPage'
-import PresentationSombrePage from '@/pages/PresentationSombrePage'
 import RegisterPage from '@/pages/RegisterPage'
 import DashboardPage from '@/pages/DashboardPage'
 import VehiculesPage from '@/pages/VehiculesPage'
@@ -92,8 +90,6 @@ export default function App() {
               <AchatsProvider>
             <Routes>
             <Route path="/" element={<Navigate to="/dashboard" replace />} />
-            <Route path="/vitrine-1" element={<PresentationPage />} />
-            <Route path="/vitrine-2" element={<PresentationSombrePage />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
             <Route element={<AppLayout />}>

@@ -1,3 +1,5 @@
+import { BRAND_COMPANY, BRAND_NAME } from '@/config/branding'
+
 export type PerfServiceAgg = {
   service_type: string
   label: string
@@ -151,11 +153,11 @@ function buildReportHtml(input: PerfReportInput): string {
 </head>
 <body>
   <div class="page">
-    <h1 class="title">EL MECANO GARAGE</h1>
+    <h1 class="title">${esc(BRAND_COMPANY)}</h1>
     <p class="subtitle">Rapport de performance des techniciens – ${esc(periode)}</p>
 
     <p class="intro">
-      Chez El Mecano Garage, nous accordons une grande importance à la qualité de service,
+      Chez ${esc(BRAND_NAME)}, nous accordons une grande importance à la qualité de service,
       au professionnalisme et à la satisfaction de nos clients. Ce rapport présente les
       performances de nos techniciens pour le mois de <strong>${esc(mois)}</strong> ${year},
       évaluées selon le nombre de véhicules pris en charge et la diversité des marques traitées.

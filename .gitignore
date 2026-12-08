@@ -3,6 +3,9 @@
 !.env.example
 !/backend/.env.example
 
+# Instance client TCI (copie VPS, secrets inclus)
+trial-tci/
+
 uploads/
 **/uploads/
 

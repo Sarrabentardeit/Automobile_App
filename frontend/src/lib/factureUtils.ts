@@ -1,5 +1,6 @@
 import type { Facture, FactureFournisseur, LigneFacture } from '@/types'
 import { MODE_PAIEMENT_OPTIONS } from '@/types'
+import { BRAND_MATRICULE, brandDocumentHeaderHtml } from '@/config/branding'
 
 export function computeFactureTotals(lignes: LigneFacture[], timbre: number) {
   const htMainOeuvre = lignes
@@ -136,6 +137,9 @@ export function getFacturePrintHtml(facture: Facture): string {
     .invoice-wrapper { max-width: 900px; margin: 0 auto; }
     .invoice { background: #ffffff; border-radius: 12px; padding: 24px 28px 28px; box-shadow: 0 10px 30px rgba(15, 23, 42, 0.12); }
     .invoice-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; border-bottom: 2px solid #059669; padding-bottom: 16px; margin-bottom: 20px; }
+    .company-brands { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+    .company-partner { font-size: 18px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: #111827; }
+    .company-sep { font-size: 16px; color: #9ca3af; font-weight: 700; }
     .company-name { font-size: 18px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #059669; }
     .company-line { font-size: 11px; color: #6b7280; margin-top: 4px; }
     .invoice-title { font-size: 20px; font-weight: 700; text-align: right; color: #111827; letter-spacing: 0.08em; text-transform: uppercase; }
@@ -175,8 +179,8 @@ export function getFacturePrintHtml(facture: Facture): string {
     <div class="invoice">
       <div class="invoice-header">
         <div>
-          <div class="company-name">EL MECANO GARAGE</div>
-          <div class="company-line">Matricule fiscale : 1864720/M</div>
+          ${brandDocumentHeaderHtml(escapeHtml)}
+          <div class="company-line">Matricule fiscale : ${escapeHtml(BRAND_MATRICULE)}</div>
         </div>
         <div style="text-align:right;">
           <div class="invoice-title">Facture</div>
@@ -415,6 +419,9 @@ export function getFactureAchatPrintHtml(f: FactureFournisseur): string {
     .invoice-wrapper { max-width: 900px; margin: 0 auto; }
     .invoice { background: #ffffff; border-radius: 12px; padding: 24px 28px 28px; box-shadow: 0 10px 30px rgba(15, 23, 42, 0.12); }
     .invoice-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; border-bottom: 2px solid #059669; padding-bottom: 16px; margin-bottom: 20px; }
+    .company-brands { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+    .company-partner { font-size: 18px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: #111827; }
+    .company-sep { font-size: 16px; color: #9ca3af; font-weight: 700; }
     .company-name { font-size: 18px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #059669; }
     .company-line { font-size: 11px; color: #6b7280; margin-top: 4px; }
     .invoice-title { font-size: 20px; font-weight: 700; text-align: right; color: #111827; letter-spacing: 0.08em; text-transform: uppercase; }
@@ -453,8 +460,8 @@ export function getFactureAchatPrintHtml(f: FactureFournisseur): string {
     <div class="invoice">
       <div class="invoice-header">
         <div>
-          <div class="company-name">EL MECANO GARAGE</div>
-          <div class="company-line">Matricule fiscale : 1864720/M</div>
+          ${brandDocumentHeaderHtml(escapeHtml)}
+          <div class="company-line">Matricule fiscale : ${escapeHtml(BRAND_MATRICULE)}</div>
         </div>
         <div style="text-align:right;">
           <div class="invoice-title">Facture d&apos;achat</div>

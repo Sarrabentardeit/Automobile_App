@@ -226,6 +226,7 @@ export default function VehiculeDetailPage() {
             vehiculeId={vehicule.id}
             vehiculeModele={vehicule.modele}
             vehiculeImmat={vehicule.immatriculation}
+            clientTelephone={vehicule.client_telephone}
           />
         </Card>
       </div>

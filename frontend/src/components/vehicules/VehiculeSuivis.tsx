@@ -8,12 +8,14 @@ import {
   buildSuiviDocumentHtml,
   exportSuiviPdf,
   suiviFromForm,
+  type SuiviDocData,
 } from './suiviTemplate'
 
 interface Props {
   vehiculeId: number
   vehiculeModele?: string
   vehiculeImmat?: string
+  clientTelephone?: string
 }
 
 function today() {
@@ -36,7 +38,17 @@ function emptyInput(modele = '', immat = ''): VehiculeSuiviInput {
 
 type Mode = 'list' | 'new' | 'edit' | 'view'
 
-export default function VehiculeSuivis({ vehiculeId, vehiculeModele = '', vehiculeImmat = '' }: Props) {
+export default function VehiculeSuivis({
+  vehiculeId,
+  vehiculeModele = '',
+  vehiculeImmat = '',
+  clientTelephone = '',
+}: Props) {
+  const enrich = (doc: SuiviDocData): SuiviDocData => ({
+    ...doc,
+    clientTelephone: clientTelephone || doc.clientTelephone || '',
+  })
+
   const { getAccessToken } = useAuth()
   const api = useSuivisApi(vehiculeId, getAccessToken)
 
@@ -136,7 +148,7 @@ export default function VehiculeSuivis({ vehiculeId, vehiculeModele = '', vehicu
   }
 
   const handlePrint = (s: VehiculeSuivi) => {
-    const html = buildSuiviDocumentHtml(s)
+    const html = buildSuiviDocumentHtml(enrich(s))
     const win = window.open('', '_blank')
     if (!win) return
     win.document.write(html)
@@ -146,7 +158,7 @@ export default function VehiculeSuivis({ vehiculeId, vehiculeModele = '', vehicu
   }
 
   const handleApercu = (s: VehiculeSuivi) => {
-    const html = buildSuiviDocumentHtml(s)
+    const html = buildSuiviDocumentHtml(enrich(s))
     const win = window.open('', '_blank')
     if (!win) return
     win.document.write(html)
@@ -167,8 +179,10 @@ export default function VehiculeSuivis({ vehiculeId, vehiculeModele = '', vehicu
       const saved = data as VehiculeSuivi
       const doc =
         typeof saved.id === 'number' && typeof saved.numero === 'string'
-          ? saved
-          : suiviFromForm(data as VehiculeSuiviInput, numero ?? selected?.numero)
+          ? enrich(saved)
+          : enrich(suiviFromForm(data as VehiculeSuiviInput, numero ?? selected?.numero, {
+              clientTelephone,
+            }))
       await exportSuiviPdf(doc)
     } catch (e) {
       alert((e as Error).message || 'Erreur export PDF')
@@ -178,9 +192,10 @@ export default function VehiculeSuivis({ vehiculeId, vehiculeModele = '', vehicu
   }
 
   // ──────────────────────────────────────────────────────────
-  // RENDER: view (read-only aperçu)
+  // RENDER: view (read-only aperçu = modèle PDF exact)
   // ──────────────────────────────────────────────────────────
   if (mode === 'view' && selected) {
+    const previewHtml = buildSuiviDocumentHtml(enrich(selected))
     return (
       <div className="p-2">
         <div className="flex items-center gap-3 mb-4 flex-wrap">
@@ -197,7 +212,7 @@ export default function VehiculeSuivis({ vehiculeId, vehiculeModele = '', vehicu
               onClick={() => handleApercu(selected)}
               className="flex items-center gap-1 px-3 py-1.5 bg-indigo-600 text-white rounded text-sm hover:bg-indigo-700"
             >
-              <Eye size={14} /> Aperçu
+              <Eye size={14} /> Nouvel onglet
             </button>
             <button
               onClick={() => void handleExportPdf(selected)}
@@ -214,7 +229,14 @@ export default function VehiculeSuivis({ vehiculeId, vehiculeModele = '', vehicu
             </button>
           </div>
         </div>
-        <SuiviForm data={selected as unknown as VehiculeSuiviInput} setData={() => {}} readOnly numero={selected.numero} />
+        <div className="overflow-auto border border-gray-200 bg-gray-100 rounded max-h-[80vh]">
+          <iframe
+            title={`Fiche suivi ${selected.numero}`}
+            srcDoc={previewHtml}
+            className="w-full bg-white"
+            style={{ height: '1123px', minWidth: '794px', border: 0 }}
+          />
+        </div>
       </div>
     )
   }

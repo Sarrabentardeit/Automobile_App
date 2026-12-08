@@ -1,0 +1,81 @@
+# Instance essai TCI — base vide, branding séparé de la prod EL MECANO.
+# Usage :
+#   cp .env.trial-tci.example .env.trial-tci
+#   docker compose -f docker-compose.trial-tci.yml --env-file .env.trial-tci up -d --build
+
+name: trial-tci
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: trial_tci_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - trial_tci_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: trial_tci_backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}?schema=public
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET}
+      CORS_ORIGIN: ${CORS_ORIGIN}
+      ALLOW_PUBLIC_REGISTRATION: ${ALLOW_PUBLIC_REGISTRATION:-false}
+    volumes:
+      - trial_tci_uploads_data:/app/uploads
+      - trial_tci_templates_data:/app/templates
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "require('http').get('http://localhost:4000/health',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))",
+        ]
+      start_period: 240s
+      interval: 15s
+      timeout: 5s
+      retries: 8
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL: /api
+        VITE_BRAND_NAME: ${VITE_BRAND_NAME:-TCI}
+        VITE_BRAND_COMPANY: ${VITE_BRAND_COMPANY:-TUNISIENNE CLIMATISATION INJECTION TCI}
+        VITE_BRAND_PARTNER: ${VITE_BRAND_PARTNER:-DENSO}
+        VITE_BRAND_MATRICULE: ${VITE_BRAND_MATRICULE:-1015268/N}
+        VITE_BRAND_LOGO: ${VITE_BRAND_LOGO:-/logo.jpg}
+        VITE_BRAND_COLOR: ${VITE_BRAND_COLOR:-#6D28D9}
+    container_name: trial_tci_frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - '${APP_HTTP_PORT:-8082}:80'
+
+volumes:
+  trial_tci_postgres_data:
+  trial_tci_uploads_data:
+  trial_tci_templates_data:

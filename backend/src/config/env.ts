@@ -1,6 +1,8 @@
 import dotenv from 'dotenv'
 
 dotenv.config()
+// Secrets locaux non versionnés (ex. SMTP) : backend/.env.local
+dotenv.config({ path: '.env.local' })
 
 const parseBoolean = (value: string | undefined, fallback: boolean): boolean => {
   if (value == null) return fallback

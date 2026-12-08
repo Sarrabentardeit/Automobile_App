@@ -5,7 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:tci": "vite --mode tci",
     "build": "tsc && vite build",
+    "build:tci": "tsc && vite build --mode tci",
     "preview": "vite preview"
   },
   "devDependencies": {

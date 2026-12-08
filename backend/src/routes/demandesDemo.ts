@@ -1,5 +1,6 @@
 import { Router } from 'express'
 import { prisma } from '../lib/prisma'
+import { sendDemandeDemoMail } from '../lib/mailer'
 
 const router = Router()
 const db = prisma as any
@@ -10,7 +11,6 @@ router.post('/', async (req, res) => {
       nom?: string
       garage?: string
       telephone?: string
-      ponts?: number | string
       message?: string
     }
     const nom = (body.nom ?? '').trim()
@@ -19,17 +19,18 @@ router.post('/', async (req, res) => {
     if (!nom || !garage || !telephone) {
       return res.status(400).json({ error: 'Le nom, le garage et le téléphone sont requis.' })
     }
-    const pontsRaw = body.ponts === '' || body.ponts == null ? null : Number(body.ponts)
-    const ponts = pontsRaw != null && Number.isFinite(pontsRaw) && pontsRaw >= 0 ? Math.round(pontsRaw) : null
     const created = await db.demandeDemo.create({
       data: {
         nom,
         garage,
         telephone,
-        ponts,
         message: (body.message ?? '').trim() || null,
       },
     })
+    // Notification par e-mail : ne bloque jamais la réponse et n'annule pas l'enregistrement.
+    sendDemandeDemoMail({ nom, garage, telephone, message: created.message ?? null }).catch((err) =>
+      console.error('[mailer] Échec de l’envoi de la demande de démo :', err)
+    )
     return res.status(201).json({ id: created.id })
   } catch (err) {
     console.error(err)

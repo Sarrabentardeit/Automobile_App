@@ -32,6 +32,13 @@ services:
       JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET}
       CORS_ORIGIN: ${CORS_ORIGIN}
       ALLOW_PUBLIC_REGISTRATION: ${ALLOW_PUBLIC_REGISTRATION}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-465}
+      SMTP_SECURE: ${SMTP_SECURE:-true}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      DEMO_NOTIFY_TO: ${DEMO_NOTIFY_TO:-}
     volumes:
       - uploads_data:/app/uploads
       - templates_data:/app/templates
@@ -54,6 +61,12 @@ services:
       dockerfile: Dockerfile
       args:
         VITE_API_URL: /api
+        VITE_BRAND_NAME: ${VITE_BRAND_NAME:-EL MECANO}
+        VITE_BRAND_COMPANY: ${VITE_BRAND_COMPANY:-EL MECANO GARAGE}
+        VITE_BRAND_PARTNER: ${VITE_BRAND_PARTNER:-}
+        VITE_BRAND_MATRICULE: ${VITE_BRAND_MATRICULE:-1864720/M}
+        VITE_BRAND_LOGO: ${VITE_BRAND_LOGO:-/logo.jpg}
+        VITE_BRAND_COLOR: ${VITE_BRAND_COLOR:-#f97316}
     container_name: garage_frontend
     restart: unless-stopped
     depends_on:

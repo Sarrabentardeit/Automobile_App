@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/contexts/AuthContext'
 import { Eye, EyeOff } from 'lucide-react'
+import { BRAND_LOGO, BRAND_NAME } from '@/config/branding'
 
 export default function LoginPage() {
   const [email, setEmail] = useState('')
@@ -40,7 +41,7 @@ export default function LoginPage() {
 
       <div className="relative w-full max-w-md">
         <div className="text-center mb-5 sm:mb-8">
-          <img src="/logo.jpg" alt="El Mecano Garage" className="w-20 h-20 sm:w-32 sm:h-32 mx-auto mb-2 sm:mb-3 drop-shadow-2xl" />
+          <img src={BRAND_LOGO} alt={BRAND_NAME} className="w-20 h-20 sm:w-32 sm:h-32 mx-auto mb-2 sm:mb-3 drop-shadow-2xl" />
           <p className="text-gray-500 mt-0.5 text-xs sm:text-sm">Système de Gestion Interne</p>
         </div>
 

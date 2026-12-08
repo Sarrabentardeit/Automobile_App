@@ -11,6 +11,7 @@ import { resolveUploadUrl } from '@/lib/api'
 import { cn, formatNotificationDisplay } from '@/lib/utils'
 import { useOperations } from '@/contexts/OperationsContext'
 import { canSeeOperation } from '@/types'
+import { BRAND_LOGO, BRAND_NAME } from '@/config/branding'
 
 interface NavItemConfig {
   name: string
@@ -341,8 +342,8 @@ export default function Sidebar({ open, onClose }: { open: boolean; onClose: () 
       >
         <div className="flex items-center justify-between px-4 py-3 border-b border-white/10">
           <div className="flex items-center gap-2.5">
-            <img src="/logo.jpg" alt="El Mecano" className="w-10 h-10 rounded-lg object-contain" />
-            <span className="font-extrabold text-lg tracking-tight">EL MECANO</span>
+            <img src={BRAND_LOGO} alt={BRAND_NAME} className="w-10 h-10 rounded-lg object-contain" />
+            <span className="font-extrabold text-lg tracking-tight">{BRAND_NAME}</span>
           </div>
           <button onClick={onClose} className="xl:hidden p-1.5 hover:bg-white/10 rounded-lg">
             <X className="w-5 h-5" />

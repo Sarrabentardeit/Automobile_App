@@ -10,6 +10,7 @@ import Modal from '@/components/ui/Modal'
 import Input from '@/components/ui/Input'
 import { UserCircle, Plus, Pencil, Trash2, Phone, Mail, MapPin, ChevronLeft, ChevronRight, FileText } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { BRAND_NAME } from '@/config/branding'
 
 const DEBOUNCE_MS = 400
 const PAGE_SIZE = 12
@@ -528,7 +529,7 @@ function CartePreview({ nom, carte }: { nom: string; carte: CarteVip }) {
       <div className="relative px-5 pb-5 pt-4">
         <div className="pointer-events-none absolute -right-6 -top-8 h-24 w-24 rounded-full bg-orange-100" />
         <div className="relative flex items-center justify-between gap-3">
-          <p className="text-[11px] font-bold tracking-[0.2em] text-orange-600">EL MECANO</p>
+          <p className="text-[11px] font-bold tracking-[0.2em] text-orange-600">{BRAND_NAME}</p>
           <span className={cn(
             'rounded-md px-2 py-1 text-[11px] font-bold',
             advanced ? 'bg-orange-500 text-white' : 'bg-gray-100 text-gray-600'
