@@ -108,7 +108,8 @@ function normalizeDate(raw: string): string {
 /** Lit un Excel au format Facture-suivi (C3/E3/C4/E4 + colonnes B/D/F). */
 export async function parseSuiviExcelBuffer(buffer: Buffer): Promise<ParsedSuiviFields> {
   const workbook = new ExcelJS.Workbook()
-  await workbook.xlsx.load(buffer)
+  // Cast: incompatibilité Buffer Node vs typings ExcelJS (build Docker)
+  await workbook.xlsx.load(Uint8Array.from(buffer) as never)
   const sheet = workbook.worksheets[0]
   if (!sheet) return {}
 
