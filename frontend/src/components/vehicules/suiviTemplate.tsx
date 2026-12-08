@@ -117,9 +117,11 @@ function textMatches(haystack: string, keys: string[]): boolean {
 }
 
 function box(checked: boolean): string {
-  return checked
-    ? `<span class="box checked">✓</span>`
-    : `<span class="box"></span>`
+  // SVG centré (le caractère ✓ se décale souvent dans html2canvas / PDF)
+  const mark = checked
+    ? `<svg class="tick" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6.2 L4.8 9 L10 3.2" fill="none" stroke="#C62828" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`
+    : ''
+  return `<span class="box${checked ? ' checked' : ''}">${mark}</span>`
 }
 
 function parseProduits(lines: string[]): { produit: string; ref: string; qte: string }[] {
@@ -175,7 +177,7 @@ export function buildSuiviAfficheHtml(suivi: SuiviDocData): string {
   const autresHtml = [0, 1]
     .map((i) => {
       const v = autres[i] || ''
-      return `<div class="chk">${box(!!v)}<span>Autre : <span class="autre-line">${esc(v)}</span></span></div>`
+      return `<div class="chk">${box(!!v)}<span class="autre-wrap"><span class="autre-lbl">Autre :</span><span class="autre-line">${esc(v)}</span></span></div>`
     })
     .join('')
 
@@ -315,17 +317,27 @@ export function buildSuiviAfficheHtml(suivi: SuiviDocData): string {
       font-size: 9.5px; line-height: 1.35; padding: 2.5px 0; color: #222;
     }
     .box {
-      width: 12px; height: 12px; margin-top: 1px;
+      width: 13px; height: 13px; margin-top: 1px;
       border: 1.5px solid #C62828;
       display: inline-flex; align-items: center; justify-content: center;
-      flex-shrink: 0; font-size: 8px; font-weight: 800; color: #C62828;
-      background: #fff;
+      flex-shrink: 0; background: #fff; line-height: 0;
+      vertical-align: middle;
     }
     .box.checked { background: #FFEBEE; }
-    .autre-line {
-      display: inline-block; min-width: 72px;
-      border-bottom: 1px solid #C62828; min-height: 10px;
+    .box .tick { width: 9px; height: 9px; display: block; }
+    .autre-wrap {
+      display: flex; align-items: flex-end; gap: 4px;
+      flex: 1; min-width: 0;
     }
+    .autre-lbl { flex-shrink: 0; white-space: nowrap; }
+    .autre-line {
+      flex: 1; min-width: 48px;
+      border-bottom: 1.5px solid #C62828;
+      padding: 0 2px 4px; line-height: 1.2;
+      font-weight: 700; color: #111;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    table.t td.pt-c .box { margin: 0 auto; }
 
     table.t { width: 100%; border-collapse: collapse; table-layout: fixed; }
     table.t th {
