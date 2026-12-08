@@ -1,21 +1,20 @@
 import React, { useEffect, useState, useCallback } from 'react'
-import { Plus, Pencil, Trash2, Eye, Download, Printer, FileDown } from 'lucide-react'
+import { Plus, Pencil, Trash2, Eye, Download, Printer, FileDown, Paperclip } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
 import { useSuivisApi } from '../../hooks/useSuivisApi'
 import type { VehiculeSuivi, VehiculeSuiviInput } from '../../types'
+import { resolveUploadUrl } from '@/lib/api'
 import SuiviForm from './SuiviForm'
 import {
   buildSuiviDocumentHtml,
   exportSuiviPdf,
   suiviFromForm,
-  type SuiviDocData,
 } from './suiviTemplate'
 
 interface Props {
   vehiculeId: number
   vehiculeModele?: string
   vehiculeImmat?: string
-  clientTelephone?: string
 }
 
 function today() {
@@ -38,21 +37,10 @@ function emptyInput(modele = '', immat = ''): VehiculeSuiviInput {
 
 type Mode = 'list' | 'new' | 'edit' | 'view'
 
-export default function VehiculeSuivis({
-  vehiculeId,
-  vehiculeModele = '',
-  vehiculeImmat = '',
-  clientTelephone = '',
-}: Props) {
-  const enrich = (doc: SuiviDocData): SuiviDocData => ({
-    ...doc,
-    clientTelephone: clientTelephone || doc.clientTelephone || '',
-  })
-
+export default function VehiculeSuivis({ vehiculeId, vehiculeModele = '', vehiculeImmat = '' }: Props) {
   const { getAccessToken } = useAuth()
   const api = useSuivisApi(vehiculeId, getAccessToken)
 
-  // Keep a stable ref to api so load() doesn't re-trigger on every render
   const apiRef = React.useRef(api)
   apiRef.current = api
 
@@ -78,7 +66,6 @@ export default function VehiculeSuivis({
     } finally {
       setLoading(false)
     }
-  // vehiculeId est la seule vraie dépendance — on recharge si le véhicule change
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [vehiculeId])
 
@@ -148,7 +135,7 @@ export default function VehiculeSuivis({
   }
 
   const handlePrint = (s: VehiculeSuivi) => {
-    const html = buildSuiviDocumentHtml(enrich(s))
+    const html = buildSuiviDocumentHtml(s)
     const win = window.open('', '_blank')
     if (!win) return
     win.document.write(html)
@@ -158,7 +145,7 @@ export default function VehiculeSuivis({
   }
 
   const handleApercu = (s: VehiculeSuivi) => {
-    const html = buildSuiviDocumentHtml(enrich(s))
+    const html = buildSuiviDocumentHtml(s)
     const win = window.open('', '_blank')
     if (!win) return
     win.document.write(html)
@@ -179,10 +166,8 @@ export default function VehiculeSuivis({
       const saved = data as VehiculeSuivi
       const doc =
         typeof saved.id === 'number' && typeof saved.numero === 'string'
-          ? enrich(saved)
-          : enrich(suiviFromForm(data as VehiculeSuiviInput, numero ?? selected?.numero, {
-              clientTelephone,
-            }))
+          ? saved
+          : suiviFromForm(data as VehiculeSuiviInput, numero ?? selected?.numero)
       await exportSuiviPdf(doc)
     } catch (e) {
       alert((e as Error).message || 'Erreur export PDF')
@@ -191,11 +176,12 @@ export default function VehiculeSuivis({
     }
   }
 
-  // ──────────────────────────────────────────────────────────
-  // RENDER: view (read-only aperçu = modèle PDF exact)
-  // ──────────────────────────────────────────────────────────
+  const openImportedFile = (s: VehiculeSuivi) => {
+    if (!s.fichierUrl) return
+    window.open(resolveUploadUrl(s.fichierUrl), '_blank')
+  }
+
   if (mode === 'view' && selected) {
-    const previewHtml = buildSuiviDocumentHtml(enrich(selected))
     return (
       <div className="p-2">
         <div className="flex items-center gap-3 mb-4 flex-wrap">
@@ -212,7 +198,7 @@ export default function VehiculeSuivis({
               onClick={() => handleApercu(selected)}
               className="flex items-center gap-1 px-3 py-1.5 bg-indigo-600 text-white rounded text-sm hover:bg-indigo-700"
             >
-              <Eye size={14} /> Nouvel onglet
+              <Eye size={14} /> Aperçu
             </button>
             <button
               onClick={() => void handleExportPdf(selected)}
@@ -229,21 +215,11 @@ export default function VehiculeSuivis({
             </button>
           </div>
         </div>
-        <div className="overflow-auto border border-gray-200 bg-gray-100 rounded max-h-[80vh]">
-          <iframe
-            title={`Fiche suivi ${selected.numero}`}
-            srcDoc={previewHtml}
-            className="w-full bg-white"
-            style={{ height: '1123px', minWidth: '794px', border: 0 }}
-          />
-        </div>
+        <SuiviForm data={selected as unknown as VehiculeSuiviInput} setData={() => {}} readOnly numero={selected.numero} />
       </div>
     )
   }
 
-  // ──────────────────────────────────────────────────────────
-  // RENDER: new / edit
-  // ──────────────────────────────────────────────────────────
   if (mode === 'new' || mode === 'edit') {
     return (
       <div className="p-2">
@@ -279,12 +255,9 @@ export default function VehiculeSuivis({
     )
   }
 
-  // ──────────────────────────────────────────────────────────
-  // RENDER: list
-  // ──────────────────────────────────────────────────────────
   return (
     <div className="p-2">
-      <div className="flex items-center justify-between mb-4">
+      <div className="flex items-center justify-between mb-4 gap-2 flex-wrap">
         <h3 className="text-base font-semibold text-gray-800">Fiches Suivi</h3>
         <button
           onClick={openNew}
@@ -305,51 +278,58 @@ export default function VehiculeSuivis({
         <div className="overflow-x-auto">
           <table className="w-full text-sm border-collapse">
             <thead>
-              <tr className="bg-gray-100 text-left">
-                <th className="px-3 py-2 border border-gray-300 font-semibold">N°</th>
-                <th className="px-3 py-2 border border-gray-300 font-semibold">Date</th>
-                <th className="px-3 py-2 border border-gray-300 font-semibold">Kilométrage</th>
-                <th className="px-3 py-2 border border-gray-300 font-semibold">Technicien</th>
-                <th className="px-3 py-2 border border-gray-300 font-semibold">Rempli par</th>
-                <th className="px-3 py-2 border border-gray-300 font-semibold text-center">Actions</th>
+              <tr className="border-b text-left text-gray-500">
+                <th className="py-2 pr-3 font-medium">N°</th>
+                <th className="py-2 pr-3 font-medium">Date</th>
+                <th className="py-2 pr-3 font-medium">Technicien</th>
+                <th className="py-2 pr-3 font-medium">Km</th>
+                <th className="py-2 font-medium"></th>
               </tr>
             </thead>
             <tbody>
               {suivis.map(s => (
-                <tr key={s.id} className="hover:bg-gray-50">
-                  <td className="px-3 py-1.5 border border-gray-200 font-mono text-xs">{s.numero}</td>
-                  <td className="px-3 py-1.5 border border-gray-200">{s.date}</td>
-                  <td className="px-3 py-1.5 border border-gray-200">{s.kilometrage || '–'}</td>
-                  <td className="px-3 py-1.5 border border-gray-200">{s.technicien || '–'}</td>
-                  <td className="px-3 py-1.5 border border-gray-200">{s.rempliPar || '–'}</td>
-                  <td className="px-3 py-1.5 border border-gray-200">
-                    <div className="flex items-center gap-1.5 justify-center">
-                      <button onClick={() => openView(s)} title="Aperçu"
-                        className="p-1 rounded hover:bg-indigo-100 text-indigo-600">
-                        <Eye size={14} />
+                <tr key={s.id} className="border-b border-gray-100 hover:bg-gray-50">
+                  <td className="py-2 pr-3 font-mono text-xs">{s.numero}</td>
+                  <td className="py-2 pr-3">{s.date}</td>
+                  <td className="py-2 pr-3">{s.technicien || '—'}</td>
+                  <td className="py-2 pr-3">{s.kilometrage || '—'}</td>
+                  <td className="py-2">
+                    <div className="flex gap-1 justify-end items-center">
+                      {s.fichierUrl ? (
+                        <button
+                          onClick={() => openImportedFile(s)}
+                          className="p-1.5 text-amber-600 hover:text-amber-700"
+                          title={s.fichierNom || 'Fichier importé'}
+                        >
+                          <Paperclip size={15} />
+                        </button>
+                      ) : null}
+                      <button onClick={() => openView(s)} className="p-1.5 text-gray-500 hover:text-indigo-600" title="Voir">
+                        <Eye size={15} />
                       </button>
-                      <button onClick={() => openEdit(s)} title="Modifier"
-                        className="p-1 rounded hover:bg-yellow-100 text-yellow-700">
-                        <Pencil size={14} />
+                      <button onClick={() => openEdit(s)} className="p-1.5 text-gray-500 hover:text-blue-600" title="Modifier">
+                        <Pencil size={15} />
                       </button>
-                      <button onClick={() => handlePrint(s)} title="Imprimer"
-                        className="p-1 rounded hover:bg-blue-100 text-blue-600">
-                        <Printer size={14} />
+                      <button onClick={() => handlePrint(s)} className="p-1.5 text-gray-500 hover:text-blue-600" title="Imprimer">
+                        <Printer size={15} />
                       </button>
-                      <button onClick={() => void handleExportPdf(s)} title="Exporter PDF"
-                        className="p-1 rounded hover:bg-violet-100 text-violet-600">
-                        <FileDown size={14} />
+                      <button
+                        onClick={() => void handleExportPdf(s)}
+                        className="p-1.5 text-gray-500 hover:text-violet-600"
+                        title="PDF"
+                      >
+                        <FileDown size={15} />
                       </button>
-                      <button onClick={() => handleExcel(s)} title="Télécharger Excel"
-                        className="p-1 rounded hover:bg-emerald-100 text-emerald-600">
-                        <Download size={14} />
+                      <button onClick={() => handleExcel(s)} className="p-1.5 text-gray-500 hover:text-emerald-600" title="Excel">
+                        <Download size={15} />
                       </button>
                       <button
                         onClick={() => handleDelete(s.id)}
                         disabled={deleting === s.id}
+                        className="p-1.5 text-gray-500 hover:text-red-600 disabled:opacity-50"
                         title="Supprimer"
-                        className="p-1 rounded hover:bg-red-100 text-red-500 disabled:opacity-40">
-                        <Trash2 size={14} />
+                      >
+                        <Trash2 size={15} />
                       </button>
                     </div>
                   </td>

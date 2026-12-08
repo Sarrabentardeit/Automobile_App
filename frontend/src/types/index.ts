@@ -385,11 +385,49 @@ export interface VehiculeSuivi {
   produitsUtilises: string
   technicien: string
   rempliPar: string
+  /** Fichier importé (PDF / Excel / image) */
+  fichierUrl?: string
+  fichierNom?: string
+  fichierMime?: string
   createdAt: string
   updatedAt: string
 }
 
 export type VehiculeSuiviInput = {
+  date?: string
+  voiture?: string
+  matricule?: string
+  kilometrage?: string
+  travauxEffectues?: string
+  travauxProchains?: string
+  produitsUtilises?: string
+  technicien?: string
+  rempliPar?: string
+}
+
+// ==================== FICHE D'OBSERVATION ====================
+export interface VehiculeObservation {
+  id: number
+  vehiculeId: number
+  numero: string
+  date: string
+  voiture: string
+  matricule: string
+  kilometrage: string
+  travauxEffectues: string
+  travauxProchains: string
+  produitsUtilises: string
+  technicien: string
+  rempliPar: string
+  /** Fichier importé (PDF / Excel / image) */
+  fichierUrl?: string
+  fichierNom?: string
+  fichierMime?: string
+  createdAt: string
+  updatedAt: string
+}
+
+export type VehiculeObservationInput = {
   date?: string
   voiture?: string
   matricule?: string

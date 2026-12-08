@@ -193,6 +193,7 @@ model Vehicule {
   depenses             VehiculeDepense[]
   ordresReparation     OrdreReparation[]
   fichesSuivi          VehiculeSuivi[]
+  fichesObservation    VehiculeObservation[]
   reunionNotes         ReunionNote[]
 }
 
@@ -212,6 +213,36 @@ model VehiculeSuivi {
   produitsUtilises   String   @default("")
   technicien         String   @default("")
   rempliPar          String   @default("")
+  /// Fichier importé (PDF / Excel / image) — chemin public /uploads/...
+  fichierUrl         String   @default("")
+  fichierNom         String   @default("")
+  fichierMime        String   @default("")
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@index([vehiculeId])
+}
+
+/// Fiche d'observation (mêmes champs que le suivi, visuel PDF remerciement)
+model VehiculeObservation {
+  id                 Int      @id @default(autoincrement())
+  vehiculeId         Int
+  vehicule           Vehicule @relation(fields: [vehiculeId], references: [id], onDelete: Cascade)
+  numero             String   @default("")
+  /// YYYY-MM-DD
+  date               String
+  voiture            String   @default("")
+  matricule          String   @default("")
+  kilometrage        String   @default("")
+  travauxEffectues   String   @default("")
+  travauxProchains   String   @default("")
+  produitsUtilises   String   @default("")
+  technicien         String   @default("")
+  rempliPar          String   @default("")
+  /// Fichier importé (PDF / Excel / image) — chemin public /uploads/...
+  fichierUrl         String   @default("")
+  fichierNom         String   @default("")
+  fichierMime        String   @default("")
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 

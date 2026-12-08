@@ -44,6 +44,22 @@ export function useSuivisApi(vehiculeId: number, getAccessToken: () => string | 
     }
   }, [vehiculeId, getAccessToken])
 
+  const importFile = useCallback(async (file: File): Promise<VehiculeSuivi> => {
+    const token = getAccessToken()
+    if (!token) throw new Error('Non connecté')
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(String(reader.result || ''))
+      reader.onerror = () => reject(new Error('Lecture fichier impossible'))
+      reader.readAsDataURL(file)
+    })
+    return apiFetch<VehiculeSuivi>(`/vehicules/${vehiculeId}/suivis/import`, {
+      method: 'POST',
+      token,
+      body: JSON.stringify({ dataUrl, fileName: file.name }),
+    })
+  }, [vehiculeId, getAccessToken])
+
   const downloadExcel = useCallback(async (suiviId: number, numero: string): Promise<void> => {
     const token = getAccessToken()
     if (!token) throw new Error('Non connecté')
@@ -59,5 +75,5 @@ export function useSuivisApi(vehiculeId: number, getAccessToken: () => string | 
     a.click()
   }, [vehiculeId, getAccessToken])
 
-  return { list, create, update, remove, downloadExcel }
+  return { list, create, update, remove, downloadExcel, importFile }
 }

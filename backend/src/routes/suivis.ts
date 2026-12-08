@@ -1,6 +1,11 @@
 import { Router } from 'express'
 import { prisma } from '../lib/prisma'
 import { authenticate, type AuthRequest } from '../middleware/auth'
+import {
+  parseFicheDataUrl,
+  parseSuiviExcelBuffer,
+  saveFicheFile,
+} from '../lib/ficheImport'
 
 const router = Router({ mergeParams: true })
 const db = prisma as any
@@ -18,6 +23,9 @@ function toSuivi(s: {
   produitsUtilises: string
   technicien: string
   rempliPar: string
+  fichierUrl?: string
+  fichierNom?: string
+  fichierMime?: string
   createdAt: Date
   updatedAt: Date
 }) {
@@ -34,6 +42,9 @@ function toSuivi(s: {
     produitsUtilises: s.produitsUtilises,
     technicien: s.technicien,
     rempliPar: s.rempliPar,
+    fichierUrl: s.fichierUrl ?? '',
+    fichierNom: s.fichierNom ?? '',
+    fichierMime: s.fichierMime ?? '',
     createdAt: s.createdAt.toISOString(),
     updatedAt: s.updatedAt.toISOString(),
   }
@@ -51,6 +62,72 @@ router.get('/:id/suivis', authenticate(), async (req, res) => {
       orderBy: [{ date: 'desc' }, { id: 'desc' }],
     })
     return res.json((list as any[]).map(toSuivi))
+  } catch (err) {
+    console.error(err)
+    return res.status(500).json({ error: 'Internal server error' })
+  }
+})
+
+/** POST /vehicules/:id/suivis/import — importe un PDF / Excel / image déjà prêt */
+router.post('/:id/suivis/import', authenticate(), async (req: AuthRequest, res) => {
+  try {
+    if (typeof db.vehiculeSuivi === 'undefined')
+      return res.status(500).json({ error: 'Modèle VehiculeSuivi absent.' })
+    const vehiculeId = Number(req.params.id)
+    if (isNaN(vehiculeId)) return res.status(400).json({ error: 'ID invalide' })
+    const v = await db.vehicule.findUnique({ where: { id: vehiculeId } })
+    if (!v) return res.status(404).json({ error: 'Véhicule introuvable' })
+
+    const body = req.body as Record<string, unknown>
+    const parsed = parseFicheDataUrl(
+      typeof body.dataUrl === 'string' ? body.dataUrl : undefined,
+      typeof body.fileName === 'string' ? body.fileName : undefined
+    )
+    if ('error' in parsed) return res.status(400).json({ error: parsed.error })
+
+    let excelFields: Awaited<ReturnType<typeof parseSuiviExcelBuffer>> = {}
+    if (parsed.mimeType.includes('sheet') || parsed.mimeType.includes('excel')) {
+      try {
+        excelFields = await parseSuiviExcelBuffer(parsed.buffer)
+      } catch (e) {
+        console.error('[suivi-import-excel]', e)
+      }
+    }
+
+    const saved = await saveFicheFile({ kind: 'suivi', vehiculeId, parsed })
+    const today = new Date().toISOString().slice(0, 10)
+    const rempliPar =
+      typeof body.rempliPar === 'string' && body.rempliPar.trim()
+        ? body.rempliPar.trim()
+        : (req.user?.fullName ?? '')
+
+    const created = await db.$transaction(async (tx: any) => {
+      const s = await tx.vehiculeSuivi.create({
+        data: {
+          vehiculeId,
+          numero: '',
+          date:
+            (typeof body.date === 'string' && body.date.trim()) ||
+            excelFields.date ||
+            today,
+          voiture: excelFields.voiture || v.modele,
+          matricule: excelFields.matricule || v.immatriculation,
+          kilometrage: excelFields.kilometrage || '',
+          travauxEffectues: excelFields.travauxEffectues || '',
+          travauxProchains: excelFields.travauxProchains || '',
+          produitsUtilises: excelFields.produitsUtilises || '',
+          technicien: excelFields.technicien || '',
+          rempliPar,
+          fichierUrl: saved.url,
+          fichierNom: saved.name,
+          fichierMime: saved.mime,
+        },
+      })
+      const year = new Date().getFullYear()
+      const numero = `SV-${year}-${String(s.id).padStart(5, '0')}`
+      return tx.vehiculeSuivi.update({ where: { id: s.id }, data: { numero } })
+    })
+    return res.status(201).json(toSuivi(created as any))
   } catch (err) {
     console.error(err)
     return res.status(500).json({ error: 'Internal server error' })

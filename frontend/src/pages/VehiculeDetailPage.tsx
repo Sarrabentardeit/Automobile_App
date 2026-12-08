@@ -16,6 +16,7 @@ import ChangeEtatModal from '@/components/vehicules/ChangeEtatModal'
 import VehiculeForm from '@/components/vehicules/VehiculeForm'
 import VehiculeOrdresReparation from '@/components/vehicules/VehiculeOrdresReparation'
 import VehiculeSuivis from '@/components/vehicules/VehiculeSuivis'
+import VehiculeObservations from '@/components/vehicules/VehiculeObservations'
 import { ArrowLeft, ArrowRightLeft, Pencil, Phone, Calendar, User, Clock, Car, Bike, Image as ImageIcon, Trash2 } from 'lucide-react'
 import { daysSince, getUserDisplayNames, formatDuree, formatDate, stripVehiculeAssigneesMeta, parseVehiculeAssigneesFromText, resolveVehiculeAssigneeIds } from '@/lib/utils'
 
@@ -223,6 +224,17 @@ export default function VehiculeDetailPage() {
         <h2 className="text-sm sm:text-base font-bold text-gray-900 mb-2 sm:mb-3">Fiches Suivi</h2>
         <Card padding="sm">
           <VehiculeSuivis
+            vehiculeId={vehicule.id}
+            vehiculeModele={vehicule.modele}
+            vehiculeImmat={vehicule.immatriculation}
+          />
+        </Card>
+      </div>
+
+      <div className="mt-4">
+        <h2 className="text-sm sm:text-base font-bold text-gray-900 mb-2 sm:mb-3">Fiches d&apos;observation</h2>
+        <Card padding="sm">
+          <VehiculeObservations
             vehiculeId={vehicule.id}
             vehiculeModele={vehicule.modele}
             vehiculeImmat={vehicule.immatriculation}
