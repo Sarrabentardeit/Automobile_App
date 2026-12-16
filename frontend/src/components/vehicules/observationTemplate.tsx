@@ -209,7 +209,10 @@ export function buildObservationAfficheHtml(suivi: ObservationDocData): string {
     </tr>`
   }).join('')
 
-  const compact = travProch.length > 6 || produits.length > 6 ? ' compact' : ''
+  const compact =
+    (travProch.length > 5 || produits.length > 5 ? ' compact' : '') +
+    (travProch.length > 11 || produits.length > 9 ? ' compact2' : '') +
+    (travProch.length > 18 || produits.length > 14 ? ' compact3' : '')
 
   return `<!DOCTYPE html>
 <html lang="fr">
@@ -241,12 +244,22 @@ export function buildObservationAfficheHtml(suivi: ObservationDocData): string {
     table.t tr { page-break-inside: avoid; break-inside: avoid; }
     .panel, .thanks { page-break-inside: avoid; break-inside: avoid; }
     /* Mode compact : beaucoup de lignes à remplir (travaux à prévoir / produits) */
-    .compact table.t td { font-size: 8.5px; padding: 3px 4px; height: 16px; word-break: break-word; }
+    .compact table.t td { font-size: 8.5px; padding: 2px 4px; height: 15px; word-break: break-word; }
+    .compact table.t th { padding: 3px 4px; }
     .compact .box { width: 11px; height: 11px; }
-    .compact .col { gap: 6px; }
-    .compact .panel { padding: 6px 8px; }
-    .compact .obs-line { height: 14px; }
-    .compact .visa { min-height: 36px; }
+    .compact .col { gap: 5px; }
+    .compact .panel { padding: 5px 8px; }
+    .compact .stitle { margin-bottom: 3px; padding-bottom: 3px; }
+    .compact .obs-line { height: 12px; margin-top: 2px; }
+    .compact .visa { min-height: 26px; }
+    .compact .signs { gap: 5px 10px; }
+    .compact .legend, .compact .vidange-note { margin-top: 3px; }
+    .compact2 table.t td { font-size: 8px; padding: 1px 4px; height: 13px; line-height: 1.15; }
+    .compact2 .box { width: 10px; height: 10px; }
+    .compact2 .obs-line { height: 10px; }
+    .compact2 .visa { min-height: 20px; }
+    .compact3 table.t td { font-size: 7.5px; padding: 1px 3px; height: 11px; line-height: 1.1; }
+    .compact3 .box { width: 9px; height: 9px; }
     .banner {
       background: #C62828; color: #fff; text-align: center;
       padding: 9px 8px 8px; margin-bottom: 5px;
@@ -356,6 +369,7 @@ export function buildObservationAfficheHtml(suivi: ObservationDocData): string {
       letter-spacing: 0.2px; padding: 5px 4px; text-align: left;
     }
     table.t th.c, table.t td.c { text-align: center; }
+    table.t th.c { padding-left: 1px; padding-right: 1px; font-size: 6.5px; letter-spacing: 0; white-space: normal; word-break: keep-all; overflow: visible; line-height: 1.1; }
     table.t td {
       font-size: 9px; padding: 5px 4px;
       border-bottom: 1px solid #E8E8E8; vertical-align: middle;
@@ -363,8 +377,8 @@ export function buildObservationAfficheHtml(suivi: ObservationDocData): string {
     }
     table.t tr.alt td { background: #FAFAFA; }
     table.t td.pt-lab { font-weight: 600; }
-    table.t td.pt-c { text-align: center; width: 42px; }
-    table.t col.cw { width: 42px; }
+    table.t td.pt-c { text-align: center; width: 52px; }
+    table.t col.cw { width: 52px; }
 
     .legend { font-size: 7.5px; color: #666; margin-top: 6px; line-height: 1.35; }
 
@@ -567,6 +581,36 @@ export function buildObservationAfficheHtml(suivi: ObservationDocData): string {
       </div>
     </div>
   </div>
+  <script>
+  /* Beaucoup de lignes : on réduit légèrement la feuille pour garder 1 seule page A4. */
+  (function () {
+    var page = document.querySelector('.page'), sheet = document.querySelector('.sheet');
+    if (!page || !sheet) return;
+    var A4 = 297 * 96 / 25.4, PAD = 7 * 96 / 25.4, avail = A4 - PAD;
+    function reset() {
+      sheet.style.transform = ''; sheet.style.width = ''; sheet.style.minHeight = '';
+      page.style.height = ''; page.style.overflow = '';
+    }
+    function fit() {
+      reset();
+      if (page.scrollHeight <= A4 + 1) return;
+      for (var z = 0.98; z >= 0.68; z -= 0.02) {
+        sheet.style.transformOrigin = '0 0';
+        sheet.style.width = (100 / z) + '%';
+        sheet.style.minHeight = '0';
+        if (sheet.offsetHeight * z <= avail) {
+          sheet.style.transform = 'scale(' + z + ')';
+          sheet.style.minHeight = (avail / z) + 'px';
+          page.style.height = '297mm'; page.style.overflow = 'hidden';
+          return;
+        }
+      }
+      reset(); /* trop long : l'impression continue sur une 2e page */
+    }
+    fit();
+    window.addEventListener('load', fit);
+  })();
+  </script>
 </body>
 </html>`
 }
