@@ -209,6 +209,8 @@ export function buildObservationAfficheHtml(suivi: ObservationDocData): string {
     </tr>`
   }).join('')
 
+  const compact = travProch.length > 6 || produits.length > 6 ? ' compact' : ''
+
   return `<!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -218,25 +220,33 @@ export function buildObservationAfficheHtml(suivi: ObservationDocData): string {
     @page { size: A4 portrait; margin: 0; }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
-      width: 210mm; height: 297mm; margin: 0; padding: 0;
-      background: #C62828;
+      width: 210mm; min-height: 297mm; margin: 0; padding: 0;
+      background: #fff;
       font-family: Arial, Helvetica, sans-serif;
       color: #222;
       -webkit-print-color-adjust: exact; print-color-adjust: exact;
     }
-    /* Cadre rouge page = fond rouge + feuille blanche inset 10pt (~3.5mm) */
+    /* Cadre rouge page = fond rouge + feuille blanche inset ; hauteur extensible (beaucoup de lignes) */
     .page {
-      width: 210mm; height: 297mm;
+      width: 210mm; min-height: 297mm; height: auto;
       background: #C62828;
       padding: 3.5mm;
     }
     .sheet {
-      width: 100%; height: 100%;
+      width: 100%; min-height: calc(297mm - 7mm); height: auto;
       background: #fff;
       padding: 4.5mm 5.5mm 3.5mm;
       display: flex; flex-direction: column;
-      overflow: hidden;
     }
+    table.t tr { page-break-inside: avoid; break-inside: avoid; }
+    .panel, .thanks { page-break-inside: avoid; break-inside: avoid; }
+    /* Mode compact : beaucoup de lignes à remplir (travaux à prévoir / produits) */
+    .compact table.t td { font-size: 8.5px; padding: 3px 4px; height: 16px; word-break: break-word; }
+    .compact .box { width: 11px; height: 11px; }
+    .compact .col { gap: 6px; }
+    .compact .panel { padding: 6px 8px; }
+    .compact .obs-line { height: 14px; }
+    .compact .visa { min-height: 36px; }
     .banner {
       background: #C62828; color: #fff; text-align: center;
       padding: 9px 8px 8px; margin-bottom: 5px;
@@ -287,7 +297,7 @@ export function buildObservationAfficheHtml(suivi: ObservationDocData): string {
     }
     .col {
       display: flex; flex-direction: column; gap: 8px;
-      min-height: 0; height: 100%;
+      min-height: 0;
     }
 
     .stitle {
@@ -415,7 +425,7 @@ export function buildObservationAfficheHtml(suivi: ObservationDocData): string {
   </style>
 </head>
 <body>
-  <div class="page">
+  <div class="page${compact}">
     <div class="sheet">
       <div class="banner">
         <h1>${esc(brand)}</h1>
@@ -599,22 +609,42 @@ export async function exportObservationPdf(suivi: ObservationDocData): Promise<v
 
   try {
     const target = doc.querySelector('.page') as HTMLElement | null
+    const PAGE_W = 794
+    const PAGE_H = 1123
+    // Hauteur réelle (beaucoup de lignes => plus d'une page)
+    const contentH = Math.max(PAGE_H, Math.ceil(target?.scrollHeight ?? PAGE_H))
+    iframe.style.height = `${contentH}px`
+
     const canvas = await html2canvas.default(target ?? doc.body, {
       scale: 2,
       useCORS: true,
       logging: false,
       backgroundColor: '#C62828',
-      width: 794,
-      height: 1123,
-      windowWidth: 794,
-      windowHeight: 1123,
+      width: PAGE_W,
+      height: contentH,
+      windowWidth: PAGE_W,
+      windowHeight: contentH,
     })
 
-    const imgData = canvas.toDataURL('image/jpeg', 0.98)
     const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' })
     const pdfW = pdf.internal.pageSize.getWidth()
     const pdfH = pdf.internal.pageSize.getHeight()
-    pdf.addImage(imgData, 'JPEG', 0, 0, pdfW, pdfH)
+
+    const pxPerPage = PAGE_H * 2 // scale 2
+    const pageCount = Math.max(1, Math.ceil(canvas.height / pxPerPage))
+    for (let p = 0; p < pageCount; p++) {
+      const sliceH = Math.min(pxPerPage, canvas.height - p * pxPerPage)
+      const slice = document.createElement('canvas')
+      slice.width = canvas.width
+      slice.height = pxPerPage
+      const ctx = slice.getContext('2d')
+      if (!ctx) continue
+      ctx.fillStyle = '#C62828'
+      ctx.fillRect(0, 0, slice.width, slice.height)
+      ctx.drawImage(canvas, 0, p * pxPerPage, canvas.width, sliceH, 0, 0, canvas.width, sliceH)
+      if (p > 0) pdf.addPage()
+      pdf.addImage(slice.toDataURL('image/jpeg', 0.98), 'JPEG', 0, 0, pdfW, pdfH)
+    }
 
     const safe = (suivi.numero || 'observation').replace(/[/\\?%*:|"<>]/g, '-')
     pdf.save(`Fiche-observation-${safe}.pdf`)

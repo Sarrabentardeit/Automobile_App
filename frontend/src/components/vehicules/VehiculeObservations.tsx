@@ -221,6 +221,11 @@ export default function VehiculeObservations({
             srcDoc={previewHtml}
             className="w-full bg-white"
             style={{ height: '1123px', minWidth: '794px', border: 0 }}
+            onLoad={e => {
+              const f = e.currentTarget
+              const h = f.contentDocument?.documentElement?.scrollHeight
+              if (h) f.style.height = `${Math.max(1123, h)}px`
+            }}
           />
         </div>
       </div>
