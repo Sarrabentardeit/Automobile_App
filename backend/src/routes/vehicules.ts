@@ -1015,6 +1015,167 @@ router.get('/dashboard-monthly', authenticate(), async (req: AuthRequest, res) =
   }
 })
 
+/**
+ * Stats Analyse — filtre jour :
+ * - entrees / byEtat / aResoudre : véhicules entrés ce jour
+ * - valides : sorties ce jour (date_sortie ou 1er passage vert)
+ * - days : courbe Entrées/Validés du mois du jour sélectionné
+ */
+router.get('/dashboard-day', authenticate(), async (req: AuthRequest, res) => {
+  try {
+    const now = new Date()
+    const todayYmd = toYmd(now)
+    const rawDate = String(req.query.date ?? '').trim()
+    const date =
+      /^\d{4}-\d{2}-\d{2}$/.test(rawDate) && rawDate <= todayYmd ? rawDate : todayYmd
+
+    const rawTid = (req.query as { technicien_id?: string }).technicien_id
+    const techId = rawTid !== undefined && rawTid !== '' ? parseInt(rawTid, 10) : NaN
+    const scoped = !Number.isNaN(techId)
+    if (scoped && req.user?.sub !== techId) {
+      return res.status(403).json({ error: 'Forbidden' })
+    }
+    const techWhere = scoped ? whereUserAssignedToVehicule(techId) : {}
+
+    const d = new Date(`${date}T12:00:00`)
+    const prev = new Date(d)
+    prev.setDate(prev.getDate() - 1)
+    const prevDate = toYmd(prev)
+    const year = d.getFullYear()
+    const month = d.getMonth() + 1
+    const { start: monthStart, end: monthEnd } = monthRange(year, month)
+    const lastDay = Number(monthEnd.slice(8, 10))
+
+    const emptyByEtat = () => {
+      const o: Record<string, number> = {}
+      for (const e of ETATS) o[e] = 0
+      return o
+    }
+
+    const bucketFor = (ymd: string) => ({
+      date: ymd,
+      entrees: 0,
+      valides: 0,
+      aResoudre: 0,
+      byEtat: emptyByEtat(),
+    })
+
+    const current = bucketFor(date)
+    const previous = bucketFor(prevDate)
+    const days = Array.from({ length: lastDay }, (_, i) => ({
+      day: i + 1,
+      label: String(i + 1),
+      entrees: 0,
+      valides: 0,
+    }))
+
+    const [entreesRows, sortiesRows, histVerts] = await Promise.all([
+      db.vehicule.findMany({
+        where: { date_entree: { gte: monthStart, lte: monthEnd }, ...techWhere },
+        select: { id: true, date_entree: true, etat_actuel: true },
+      }),
+      db.vehicule.findMany({
+        where: { date_sortie: { gte: monthStart, lte: monthEnd }, ...techWhere },
+        select: { id: true, date_sortie: true },
+      }),
+      db.vehiculeHistorique.findMany({
+        where: {
+          etat_nouveau: 'vert',
+          date_changement: { gte: monthStart, lte: `${monthEnd}T23:59:59.999Z` },
+          ...(scoped ? { vehicule: techWhere } : {}),
+        },
+        select: { vehiculeId: true, date_changement: true },
+        orderBy: { date_changement: 'asc' },
+      }),
+    ])
+
+    // Entrées du mois (+ bucket jour / veille)
+    for (const v of entreesRows as Array<{ id: number; date_entree: string; etat_actuel: string }>) {
+      const ymd = String(v.date_entree).slice(0, 10)
+      const dayNum = Number(ymd.slice(8, 10))
+      if (dayNum >= 1 && dayNum <= lastDay) days[dayNum - 1].entrees += 1
+
+      const target = ymd === date ? current : ymd === prevDate ? previous : null
+      if (!target) continue
+      target.entrees += 1
+      if (ETATS.includes(v.etat_actuel as (typeof ETATS)[number])) {
+        target.byEtat[v.etat_actuel] += 1
+      }
+      if (v.etat_actuel === 'rouge') target.aResoudre += 1
+    }
+
+    // Validés du mois (date_sortie prioritaire, sinon 1er historique vert)
+    const valideDayByVehicule = new Map<number, string>()
+    for (const v of sortiesRows as Array<{ id: number; date_sortie: string }>) {
+      const ymd = String(v.date_sortie).slice(0, 10)
+      if (ymd >= monthStart && ymd <= monthEnd) valideDayByVehicule.set(v.id, ymd)
+    }
+    for (const h of histVerts as Array<{ vehiculeId: number; date_changement: string }>) {
+      if (valideDayByVehicule.has(h.vehiculeId)) continue
+      const ymd = String(h.date_changement).slice(0, 10)
+      if (ymd >= monthStart && ymd <= monthEnd) valideDayByVehicule.set(h.vehiculeId, ymd)
+    }
+    for (const ymd of valideDayByVehicule.values()) {
+      const dayNum = Number(ymd.slice(8, 10))
+      if (dayNum >= 1 && dayNum <= lastDay) days[dayNum - 1].valides += 1
+      if (ymd === date) current.valides += 1
+      if (ymd === prevDate) previous.valides += 1
+    }
+
+    // Si la veille est hors mois (1er du mois), recalculer previous.entrees/valides/byEtat
+    if (prevDate < monthStart || prevDate > monthEnd) {
+      previous.entrees = 0
+      previous.valides = 0
+      previous.aResoudre = 0
+      previous.byEtat = emptyByEtat()
+      const [prevEntrees, prevSorties, prevHist] = await Promise.all([
+        db.vehicule.findMany({
+          where: { date_entree: prevDate, ...techWhere },
+          select: { etat_actuel: true },
+        }),
+        db.vehicule.findMany({
+          where: { date_sortie: prevDate, ...techWhere },
+          select: { id: true },
+        }),
+        db.vehiculeHistorique.findMany({
+          where: {
+            etat_nouveau: 'vert',
+            date_changement: { gte: prevDate, lte: `${prevDate}T23:59:59.999Z` },
+            ...(scoped ? { vehicule: techWhere } : {}),
+          },
+          select: { vehiculeId: true },
+        }),
+      ])
+      for (const v of prevEntrees as Array<{ etat_actuel: string }>) {
+        previous.entrees += 1
+        if (ETATS.includes(v.etat_actuel as (typeof ETATS)[number])) {
+          previous.byEtat[v.etat_actuel] += 1
+        }
+        if (v.etat_actuel === 'rouge') previous.aResoudre += 1
+      }
+      const ids = new Set<number>(
+        (prevSorties as Array<{ id: number }>).map(v => v.id)
+      )
+      for (const h of prevHist as Array<{ vehiculeId: number }>) ids.add(h.vehiculeId)
+      previous.valides = ids.size
+    }
+
+    return res.json({
+      date,
+      previousDate: prevDate,
+      year,
+      month,
+      generatedAt: now.toISOString(),
+      current,
+      previous,
+      days,
+    })
+  } catch (err) {
+    console.error(err)
+    return res.status(500).json({ error: 'Internal server error' })
+  }
+})
+
 router.get('/dashboard-summary', authenticate(), async (req: AuthRequest, res) => {
   try {
     const rawTid = (req.query as { technicien_id?: string }).technicien_id

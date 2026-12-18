@@ -42,6 +42,40 @@ type MonthlyResponse = {
   months: MonthlyBucket[]
 }
 
+type DayBucket = {
+  date: string
+  entrees: number
+  valides: number
+  aResoudre: number
+  byEtat: Record<string, number>
+}
+
+type DayResponse = {
+  date: string
+  previousDate: string
+  year: number
+  month: number
+  generatedAt: string
+  current: DayBucket
+  previous: DayBucket
+  days: { day: number; label: string; entrees: number; valides: number }[]
+}
+
+type PeriodMode = 'month' | 'day'
+
+function toYmd(d: Date) {
+  return `${d.getFullYear()}-${padMonth(d.getMonth() + 1)}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+function formatDayFr(ymd: string) {
+  return new Date(`${ymd}T12:00:00`).toLocaleDateString('fr-FR', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  })
+}
+
 const ETATS: EtatVehicule[] = [
   'orange',
   'mauve',
@@ -91,9 +125,13 @@ export default function DashboardMonthlyStats() {
   const { getAccessToken, user, permissions } = useAuth()
   const navigate = useNavigate()
   const now = useMemo(() => new Date(), [])
+  const todayYmd = useMemo(() => toYmd(now), [now])
+  const [period, setPeriod] = useState<PeriodMode>('month')
   const [year, setYear] = useState(now.getFullYear())
   const [month, setMonth] = useState(now.getMonth() + 1)
+  const [day, setDay] = useState(todayYmd)
   const [data, setData] = useState<MonthlyResponse | null>(null)
+  const [dayData, setDayData] = useState<DayResponse | null>(null)
   const [loading, setLoading] = useState(true)
   const [showEtats, setShowEtats] = useState(false)
   const [showChart, setShowChart] = useState(false)
@@ -114,24 +152,39 @@ export default function DashboardMonthlyStats() {
     return [y, y - 1, y - 2]
   }, [now])
 
+  const techParams = useCallback(() => {
+    const ownOnly = permissions?.vehiculeVisibility === 'own'
+    const params: Record<string, string | number> = {}
+    if (ownOnly && user) params.technicien_id = user.id
+    return params
+  }, [permissions?.vehiculeVisibility, user])
+
   const load = useCallback(async () => {
     const token = getAccessToken()
     if (!token) return
     try {
-      const ownOnly = permissions?.vehiculeVisibility === 'own'
-      const params: Record<string, string | number> = { year }
-      if (ownOnly && user) params.technicien_id = user.id
-      const res = await apiFetch<MonthlyResponse>('/vehicules/dashboard-monthly', {
-        token,
-        params,
-      })
-      setData(res)
+      if (period === 'day') {
+        const res = await apiFetch<DayResponse>('/vehicules/dashboard-day', {
+          token,
+          params: { ...techParams(), date: day },
+        })
+        setDayData(res)
+        setYear(res.year)
+        setMonth(res.month)
+      } else {
+        const res = await apiFetch<MonthlyResponse>('/vehicules/dashboard-monthly', {
+          token,
+          params: { ...techParams(), year },
+        })
+        setData(res)
+      }
     } catch {
-      setData(null)
+      if (period === 'day') setDayData(null)
+      else setData(null)
     } finally {
       setLoading(false)
     }
-  }, [getAccessToken, year, permissions?.vehiculeVisibility, user])
+  }, [getAccessToken, period, day, year, techParams])
 
   useEffect(() => {
     setLoading(true)
@@ -151,15 +204,17 @@ export default function DashboardMonthlyStats() {
   }, [load])
 
   const selected = useMemo(() => {
+    if (period === 'day') return dayData?.current ?? null
     if (!data) return null
     return data.months.find(m => m.month === month) ?? null
-  }, [data, month])
+  }, [period, dayData, data, month])
 
   const previous = useMemo(() => {
+    if (period === 'day') return dayData?.previous ?? null
     if (!data) return null
     if (month > 1) return data.months.find(m => m.month === month - 1) ?? null
     return null
-  }, [data, month])
+  }, [period, dayData, data, month])
 
   const mom = (cur: number, prev: number | null | undefined) => {
     if (prev == null) return null
@@ -169,13 +224,23 @@ export default function DashboardMonthlyStats() {
   }
 
   const chartData = useMemo(
-    () =>
-      (data?.months ?? []).map(m => ({
+    (): { name: string; Entrées: number; Validés: number; day?: number; month?: number }[] => {
+      if (period === 'day') {
+        return (dayData?.days ?? []).map(d => ({
+          name: d.label,
+          Entrées: d.entrees,
+          Validés: d.valides,
+          day: d.day,
+        }))
+      }
+      return (data?.months ?? []).map(m => ({
         name: m.labelShort,
         Entrées: m.entrees,
         Validés: m.valides,
-      })),
-    [data]
+        month: m.month,
+      }))
+    },
+    [period, dayData, data]
   )
 
   const atelier = useMemo(() => {
@@ -203,62 +268,147 @@ export default function DashboardMonthlyStats() {
     setMonth(m)
   }
 
+  const shiftDay = (delta: number) => {
+    const d = new Date(`${day}T12:00:00`)
+    d.setDate(d.getDate() + delta)
+    const ymd = toYmd(d)
+    if (ymd > todayYmd) return
+    const min = new Date(now.getFullYear() - 2, 0, 1)
+    if (d < min) return
+    setDay(ymd)
+  }
+
   const moisKey = `${year}-${padMonth(month)}`
   const count = (etat: EtatVehicule) => selected?.byEtat?.[etat] ?? 0
   const selectedMonthLabel =
     data?.months.find(m => m.month === month)?.label ?? String(month)
+  const periodLabel =
+    period === 'day' ? formatDayFr(dayData?.date ?? day) : `${selectedMonthLabel} ${year}`
+  const hasData = period === 'day' ? Boolean(dayData) : Boolean(data)
+  const hintEntrees = period === 'day' ? 'Véhicules entrés ce jour' : 'Véhicules entrés ce mois'
+  const vsLabel = period === 'day' ? 'vs jour préc.' : 'vs mois préc.'
+  const chartTitle =
+    period === 'day'
+      ? `Entrées / Validés · ${selectedMonthLabel} ${year}`
+      : `Entrées / Validés · ${year}`
+  const chartHint =
+    period === 'day'
+      ? showChart
+        ? 'Cliquez une barre pour changer de jour'
+        : 'Afficher le graphique du mois'
+      : showChart
+        ? 'Cliquez une barre pour changer de mois'
+        : 'Afficher le graphique'
 
   return (
     <section className="rounded-2xl border border-black/[0.06] bg-white overflow-hidden">
       <div className="sticky top-0 z-10 px-5 py-4 border-b border-black/[0.04] bg-white/95 backdrop-blur-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h2 className="text-sm font-medium text-gray-900">Statistiques mensuelles</h2>
-          <p className="text-xs text-gray-500 mt-0.5">
-            {selectedMonthLabel} {year}
-          </p>
+          <h2 className="text-sm font-medium text-gray-900">Statistiques atelier</h2>
+          <p className="text-xs text-gray-500 mt-0.5">{periodLabel}</p>
         </div>
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={() => shiftMonth(-1)}
-            className="h-8 w-8 rounded-lg text-gray-400 hover:bg-gray-50 hover:text-gray-800 flex items-center justify-center"
-            aria-label="Mois précédent"
-          >
-            <ChevronLeft className="w-4 h-4" />
-          </button>
-          <select
-            value={month}
-            onChange={e => setMonth(Number(e.target.value))}
-            className="h-8 px-2.5 rounded-lg border border-black/[0.08] bg-white text-sm font-medium text-gray-800 outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-400"
-          >
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-lg border border-black/[0.08] bg-gray-50 p-0.5">
             {(
-              data?.months ??
-              Array.from({ length: 12 }, (_, i) => ({ month: i + 1, label: String(i + 1) }))
-            ).map(m => (
-              <option key={m.month} value={m.month}>
-                {m.label}
-              </option>
+              [
+                { id: 'day' as const, label: 'Jour' },
+                { id: 'month' as const, label: 'Mois' },
+              ]
+            ).map(tab => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => {
+                  setPeriod(tab.id)
+                  setLoading(true)
+                }}
+                className={cn(
+                  'h-7 px-2.5 rounded-md text-xs font-semibold transition-colors',
+                  period === tab.id
+                    ? 'bg-white text-gray-900 shadow-sm'
+                    : 'text-gray-500 hover:text-gray-800'
+                )}
+              >
+                {tab.label}
+              </button>
             ))}
-          </select>
-          <select
-            value={year}
-            onChange={e => setYear(Number(e.target.value))}
-            className="h-8 px-2.5 rounded-lg border border-black/[0.08] bg-white text-sm font-medium text-gray-800 outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-400"
-          >
-            {years.map(y => (
-              <option key={y} value={y}>
-                {y}
-              </option>
-            ))}
-          </select>
-          <button
-            type="button"
-            onClick={() => shiftMonth(1)}
-            className="h-8 w-8 rounded-lg text-gray-400 hover:bg-gray-50 hover:text-gray-800 flex items-center justify-center"
-            aria-label="Mois suivant"
-          >
-            <ChevronRight className="w-4 h-4" />
-          </button>
+          </div>
+          {period === 'day' ? (
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => shiftDay(-1)}
+                className="h-8 w-8 rounded-lg text-gray-400 hover:bg-gray-50 hover:text-gray-800 flex items-center justify-center"
+                aria-label="Jour précédent"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <input
+                type="date"
+                value={day}
+                max={todayYmd}
+                min={`${now.getFullYear() - 2}-01-01`}
+                onChange={e => {
+                  const v = e.target.value
+                  if (v && v <= todayYmd) setDay(v)
+                }}
+                className="h-8 px-2.5 rounded-lg border border-black/[0.08] bg-white text-sm font-medium text-gray-800 outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-400"
+              />
+              <button
+                type="button"
+                onClick={() => shiftDay(1)}
+                disabled={day >= todayYmd}
+                className="h-8 w-8 rounded-lg text-gray-400 hover:bg-gray-50 hover:text-gray-800 flex items-center justify-center disabled:opacity-30"
+                aria-label="Jour suivant"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => shiftMonth(-1)}
+                className="h-8 w-8 rounded-lg text-gray-400 hover:bg-gray-50 hover:text-gray-800 flex items-center justify-center"
+                aria-label="Mois précédent"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <select
+                value={month}
+                onChange={e => setMonth(Number(e.target.value))}
+                className="h-8 px-2.5 rounded-lg border border-black/[0.08] bg-white text-sm font-medium text-gray-800 outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-400"
+              >
+                {(
+                  data?.months ??
+                  Array.from({ length: 12 }, (_, i) => ({ month: i + 1, label: String(i + 1) }))
+                ).map(m => (
+                  <option key={m.month} value={m.month}>
+                    {m.label}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={year}
+                onChange={e => setYear(Number(e.target.value))}
+                className="h-8 px-2.5 rounded-lg border border-black/[0.08] bg-white text-sm font-medium text-gray-800 outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-400"
+              >
+                {years.map(y => (
+                  <option key={y} value={y}>
+                    {y}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={() => shiftMonth(1)}
+                className="h-8 w-8 rounded-lg text-gray-400 hover:bg-gray-50 hover:text-gray-800 flex items-center justify-center"
+                aria-label="Mois suivant"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
@@ -269,7 +419,7 @@ export default function DashboardMonthlyStats() {
               {
                 key: 'entrees',
                 label: 'Entrées',
-                hint: 'Véhicules entrés ce mois',
+                hint: hintEntrees,
                 value: selected?.entrees ?? 0,
                 mom: mom(selected?.entrees ?? 0, previous?.entrees),
                 icon: Car,
@@ -328,7 +478,7 @@ export default function DashboardMonthlyStats() {
                         card.valueClass
                       )}
                     >
-                      {loading && !data ? '—' : card.value}
+                      {loading && !hasData ? '—' : card.value}
                     </p>
                     {d ? (
                       <span
@@ -340,7 +490,7 @@ export default function DashboardMonthlyStats() {
                               ? 'bg-emerald-50 text-emerald-700'
                               : 'bg-rose-50 text-rose-600'
                         )}
-                        title="Variation vs mois précédent"
+                        title={vsLabel}
                       >
                         {d.delta === 0 ? (
                           <Minus className="w-3 h-3" />
@@ -353,7 +503,7 @@ export default function DashboardMonthlyStats() {
                         {d.pct}%
                       </span>
                     ) : (
-                      <span className="text-[11px] text-gray-400">vs mois préc.</span>
+                      <span className="text-[11px] text-gray-400">{vsLabel}</span>
                     )}
                   </div>
                 </div>
@@ -367,7 +517,7 @@ export default function DashboardMonthlyStats() {
             <div>
               <p className="text-sm font-medium text-gray-900">Répartition atelier</p>
               <p className="text-xs text-gray-500 mt-0.5">
-                {loading && !data
+                {loading && !hasData
                   ? '…'
                   : `${atelier.total} véhicule${atelier.total !== 1 ? 's' : ''} (hors validés)`}
               </p>
@@ -410,7 +560,7 @@ export default function DashboardMonthlyStats() {
                   <span className="text-xs font-medium text-gray-500">{g.label}</span>
                 </div>
                 <p className="text-xl font-semibold tabular-nums text-gray-950 mt-1 tracking-tight">
-                  {loading && !data ? '—' : g.value}
+                  {loading && !hasData ? '—' : g.value}
                 </p>
               </div>
             ))}
@@ -420,14 +570,18 @@ export default function DashboardMonthlyStats() {
             <div className="mt-3 grid grid-cols-3 sm:grid-cols-3 md:grid-cols-5 xl:grid-cols-9 gap-2">
               {ETATS.map(etat => {
                 const cfg = ETAT_CONFIG[etat]
-                const n = loading && !data ? null : count(etat)
+                const n = loading && !hasData ? null : count(etat)
                 return (
                   <button
                     key={etat}
                     type="button"
                     title={cfg.description}
                     onClick={() =>
-                      navigate(`/vehicules?etat=${etat}&periode=mois_choisi&mois=${moisKey}`)
+                      navigate(
+                        period === 'day'
+                          ? `/vehicules?etat=${etat}&periode=date&date=${dayData?.date ?? day}`
+                          : `/vehicules?etat=${etat}&periode=mois_choisi&mois=${moisKey}`
+                      )
                     }
                     className="rounded-lg p-2.5 text-left border border-black/[0.06] bg-white hover:bg-gray-50 transition-colors"
                   >
@@ -460,10 +614,8 @@ export default function DashboardMonthlyStats() {
             className="w-full px-4 py-3.5 flex items-center justify-between gap-2 text-left hover:bg-gray-50/70"
           >
             <div>
-              <p className="text-sm font-medium text-gray-900">Entrées / Validés · {year}</p>
-              <p className="text-xs text-gray-500 mt-0.5">
-                {showChart ? 'Cliquez une barre pour changer de mois' : 'Afficher le graphique'}
-              </p>
+              <p className="text-sm font-medium text-gray-900">{chartTitle}</p>
+              <p className="text-xs text-gray-500 mt-0.5">{chartHint}</p>
             </div>
             <ChevronDown
               className={cn('w-5 h-5 text-gray-400 transition-transform', showChart && 'rotate-180')}
@@ -472,7 +624,7 @@ export default function DashboardMonthlyStats() {
           {showChart ? (
             <div className="px-4 pb-4 sm:px-5 sm:pb-5 bg-gray-50/30">
               <div className="h-[220px] sm:h-[280px]">
-                {loading && !data ? (
+                {loading && !hasData ? (
                   <div className="h-full flex items-center justify-center text-sm text-gray-400">
                     Chargement…
                   </div>
@@ -482,9 +634,10 @@ export default function DashboardMonthlyStats() {
                       <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" vertical={false} />
                       <XAxis
                         dataKey="name"
-                        tick={{ fontSize: 12, fill: '#6b7280', fontWeight: 500 }}
+                        tick={{ fontSize: period === 'day' ? 10 : 12, fill: '#6b7280', fontWeight: 500 }}
                         axisLine={false}
                         tickLine={false}
+                        interval={period === 'day' ? 2 : 0}
                       />
                       <YAxis
                         allowDecimals={false}
@@ -511,18 +664,34 @@ export default function DashboardMonthlyStats() {
                         dataKey="Entrées"
                         fill="#64748b"
                         radius={[4, 4, 0, 0]}
-                        maxBarSize={36}
+                        maxBarSize={period === 'day' ? 18 : 36}
                         onClick={(_, index) => {
-                          if (typeof index === 'number') setMonth(index + 1)
+                          if (typeof index !== 'number') return
+                          if (period === 'day') {
+                            const row = chartData[index] as { day?: number }
+                            if (!row?.day) return
+                            const ymd = `${year}-${padMonth(month)}-${String(row.day).padStart(2, '0')}`
+                            if (ymd <= todayYmd) setDay(ymd)
+                          } else {
+                            setMonth(index + 1)
+                          }
                         }}
                       />
                       <Bar
                         dataKey="Validés"
                         fill="#10b981"
                         radius={[4, 4, 0, 0]}
-                        maxBarSize={36}
+                        maxBarSize={period === 'day' ? 18 : 36}
                         onClick={(_, index) => {
-                          if (typeof index === 'number') setMonth(index + 1)
+                          if (typeof index !== 'number') return
+                          if (period === 'day') {
+                            const row = chartData[index] as { day?: number }
+                            if (!row?.day) return
+                            const ymd = `${year}-${padMonth(month)}-${String(row.day).padStart(2, '0')}`
+                            if (ymd <= todayYmd) setDay(ymd)
+                          } else {
+                            setMonth(index + 1)
+                          }
                         }}
                       />
                     </BarChart>
